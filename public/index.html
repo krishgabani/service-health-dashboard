@@ -17,7 +17,7 @@
       <label>Service <select id="service"><option value="">All services</option></select></label>
       <label>From <input type="date" id="from"></label>
       <label>To <input type="date" id="to"></label>
-      <button type="reset">Last 7 days</button>
+      <button type="reset">Reset filters</button>
     </form>
 
     <p id="error" role="alert" hidden></p>
@@ -31,6 +31,11 @@
           <h2>Services</h2>
           <input type="search" id="search" placeholder="Search services" aria-label="Search services">
         </div>
+        <p class="muted">
+          Click a service name to see only that service. p95 latency means 95% of requests were faster than this.
+          Arrows compare with the previous period and are coloured when they raise a flag.
+        </p>
+        <p><button type="button" id="all" class="link" hidden>← Show all services</button></p>
         <div class="scroll">
           <table>
             <thead>
@@ -39,11 +44,12 @@
             <tbody id="rows"></tbody>
           </table>
         </div>
+        <p id="noMatch" class="muted" hidden>No service matches that search.</p>
       </section>
 
       <section>
-        <h2>Last 30 days</h2>
-        <p class="muted">The shaded band is the selected period. Breaks in a line are missing data.</p>
+        <h2 id="trendTitle">Daily trend</h2>
+        <p class="muted">The shaded band is the selected period. Breaks in a line are missing data. Point at the line to see a day's value.</p>
         <div id="charts" class="charts"></div>
       </section>
 

@@ -15,12 +15,14 @@ function el(tag, text, className) {
   return node;
 }
 
-function change(now, before) {
+// Colour is kept for changes that matter, so small wobbles do not look like alarms.
+function change(now, before, matters = (pct) => Math.abs(pct) >= 10) {
   if (now === null || before === null || !before) return el('span', 'no comparison', 'muted');
   const pct = Math.round(((now - before) / before) * 100);
   if (pct === 0) return el('span', 'no change', 'muted');
   // For all three metrics, up is worse.
-  return el('span', `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}%`, pct > 0 ? 'worse' : 'better');
+  const tone = !matters(pct) ? 'muted' : pct > 0 ? 'worse' : 'better';
+  return el('span', `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}%`, tone);
 }
 
 function selectService(name) {
@@ -60,6 +62,7 @@ function renderAttention({ alerts, previousRange }, service) {
   box.replaceChildren(
     el('strong', `${count} service${count > 1 ? 's' : ''} getting worse. Look here first.`),
     list,
+    el('p', 'Shown as previous period → selected period. Click a name for its daily trend.', 'muted'),
   );
 }
 
@@ -70,7 +73,10 @@ function renderTiles({ tiles }, service) {
       el('h3', title),
       el('p', values ? show(metric, values.now) : 'no data', 'value'),
     );
-    if (values) node.append(change(values.now, values.before));
+    if (values) {
+      node.append(change(values.now, values.before));
+      if (values.before !== null) node.append(el('span', ' vs previous period', 'muted'));
+    }
     if (values?.excluded?.length) {
       node.append(el('p', `Excludes ${values.excluded.join(', ')} (no cost data)`, 'muted'));
     }
@@ -96,7 +102,8 @@ function renderTable({ table }) {
       row.append(first);
       for (const metric of ['errorRate', 'p95', 'costPerDay']) {
         const cell = el('td', `${show(metric, s[metric])} `);
-        cell.append(change(s[metric], s.previous?.[metric] ?? null));
+        const flagged = s.alerts.some((alert) => alert.metric === metric);
+        cell.append(change(s[metric], s.previous?.[metric] ?? null, () => flagged));
         row.append(cell);
       }
       const status = el('td');
@@ -113,7 +120,9 @@ function renderTable({ table }) {
 
 function applySearch() {
   const term = $('search').value.trim().toLowerCase();
-  for (const row of $('rows').children) row.hidden = !row.dataset.service.includes(term);
+  const rows = [...$('rows').children];
+  for (const row of rows) row.hidden = !row.dataset.service.includes(term);
+  $('noMatch').hidden = rows.some((row) => !row.hidden);
 }
 
 function chart(title, metric, field, { series, range }) {
@@ -146,7 +155,7 @@ function chart(title, metric, field, { series, range }) {
 
   values.forEach((v, i) => {
     if (v === null) return;
-    const dot = svgEl('circle', { cx: x(i), cy: y(v), r: 3, class: 'dot' });
+    const dot = svgEl('circle', { cx: x(i), cy: y(v), r: 5, class: 'dot' });
     const label = svgEl('title', {});
     label.textContent = `${series[i].date}: ${format[metric](v)}`;
     dot.append(label);
@@ -168,6 +177,8 @@ function renderCharts(data, service) {
   if (service) charts.push(chart('p95 latency', 'p95', 'p95', data));
   charts.push(chart('Daily cost', 'costPerDay', 'cost', data));
   $('charts').replaceChildren(...charts);
+  $('trendTitle').textContent = `Daily trend: ${service || 'all services'}`;
+  $('all').hidden = !service;
 }
 
 function renderIssues({ issues }) {
@@ -231,4 +242,5 @@ $('filters').addEventListener('submit', (e) => e.preventDefault());
 // The reset event fires before the fields are cleared.
 $('filters').addEventListener('reset', () => setTimeout(load));
 $('search').addEventListener('input', applySearch);
+$('all').addEventListener('click', () => selectService(''));
 load();
