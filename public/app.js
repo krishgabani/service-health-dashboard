@@ -31,66 +31,73 @@ function change(now, before, matters = (pct) => Math.abs(pct) >= 10) {
 
 function selectService(name) {
   $('service').value = name;
-  load();
+  return load();
 }
 
-function renderAttention({ alerts, previousRange }, service) {
+// From a warning, go straight to the evidence, otherwise the click seems to do little.
+async function showTrend(name) {
+  await selectService(name);
+  $('trend').scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderAttention({ alerts, previousRange, range }, service) {
   const box = $('attention');
   if (!previousRange) {
-    box.className = 'banner neutral';
+    box.className = 'banner';
     box.replaceChildren(
-      el('strong', 'Trend check is off for this period.'),
+      el('h2', 'Trend check is off for these dates'),
       el('p', 'There is not enough earlier data to compare with. Choose a shorter or later range.'),
     );
     return;
   }
   if (!alerts.length) {
     box.className = 'banner ok';
-    box.replaceChildren(el('strong', `${service || 'Nothing'} is ${service ? 'not ' : ''}getting noticeably worse.`));
+    box.replaceChildren(
+      el('h2', service ? `${service} is not getting noticeably worse` : 'No service is getting noticeably worse'),
+    );
     return;
   }
-  const byService = Object.groupBy(alerts, (a) => a.service);
-  const list = el('ul');
-  for (const [service, found] of Object.entries(byService)) {
-    const button = el('button', service, 'link');
-    button.onclick = () => selectService(service);
-    const detail = found
-      .map((a) => `${a.label.toLowerCase()} ${show(a.metric, a.before)} → ${show(a.metric, a.now)}`)
-      .join(', ');
-    const item = el('li');
-    item.append(button, `: ${detail}`);
-    list.append(item);
-  }
-  const count = Object.keys(byService).length;
+  const found = Object.entries(Object.groupBy(alerts, (a) => a.service));
   box.className = 'banner bad';
   box.replaceChildren(
-    el('strong', `${count} service${count > 1 ? 's' : ''} getting worse. Look here first.`),
-    list,
-    el('p', 'Shown as previous period → selected period. Click a name for its daily trend.', 'muted'),
+    el('h2', found.length === 1 ? `${found[0][0]} needs attention` : `${found.length} services need attention`),
+    ...found.map(([name, list]) => {
+      const row = el('div', undefined, 'finding');
+      const facts = el('ul');
+      for (const a of list) {
+        const times = a.times ? `, ${a.times.toFixed(1)}× higher` : '';
+        facts.append(el('li', `${a.label}: ${show(a.metric, a.before)} → ${show(a.metric, a.now)}${times}`));
+      }
+      const button = el('button', `See ${name} day by day ↓`);
+      button.onclick = () => showTrend(name);
+      if (found.length > 1) row.append(el('strong', name));
+      row.append(facts, button);
+      return row;
+    }),
+    el('p', `Before → after: ${span(previousRange)} against ${span(range)}.`, 'muted'),
   );
 }
 
 function renderTiles({ tiles }, service) {
-  const tile = (title, metric, values) => {
+  const tile = (title, meaning, metric, values) => {
     const node = el('article');
-    node.append(
-      el('h3', title),
-      el('p', values ? show(metric, values.now) : 'no data', 'value'),
-    );
-    if (values) {
-      node.append(change(values.now, values.before));
-      if (values.before !== null) node.append(el('span', ' vs previous period', 'muted'));
+    node.append(el('h3', title), el('p', values ? show(metric, values.now) : 'no data', 'value'));
+    if (values && values.before !== null) {
+      const line = el('p');
+      line.append(change(values.now, values.before), el('span', ` was ${show(metric, values.before)}`, 'muted'));
+      node.append(line);
     }
+    node.append(el('p', meaning, 'muted'));
     if (values?.excluded?.length) {
       node.append(el('p', `Excludes ${values.excluded.join(', ')} (no cost data)`, 'muted'));
     }
     return node;
   };
-  const slowest = service || !tiles.p95 ? 'Typical p95 latency' : `Slowest p95: ${tiles.p95.service}`;
+  const latency = service || !tiles.p95 ? 'Response time (p95)' : `Slowest response: ${tiles.p95.service}`;
   $('tiles').replaceChildren(
-    tile('Error rate', 'errorRate', tiles.errorRate),
-    tile(slowest, 'p95', tiles.p95),
-    tile('Cost per day', 'costPerDay', tiles.costPerDay),
+    tile('Error rate', 'Share of requests that failed', 'errorRate', tiles.errorRate),
+    tile(latency, '95% of requests were faster than this', 'p95', tiles.p95),
+    tile('Cost per day', 'Average daily spend', 'costPerDay', tiles.costPerDay),
   );
 }
 
@@ -130,44 +137,59 @@ function applySearch() {
   $('noMatch').hidden = rows.some((row) => !row.hidden);
 }
 
-function chart(title, metric, field, { series, range }) {
-  const width = 320;
-  const height = 100;
-  const gutter = 48; // room for the value labels
+const svgEl = (tag, attrs, content) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (content !== undefined) node.textContent = content;
+  return node;
+};
+
+// Round steps (0, 0.2%, 0.4%...) are far quicker to read than fractions of the peak.
+function ticks(max) {
+  const raw = max / 4;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].find((m) => m * power >= raw) * power;
+  return Array.from({ length: Math.ceil(max / step - 1e-9) + 1 }, (_, i) => i * step);
+}
+
+function chart(title, metric, field, { series, range, previousRange }) {
+  // Narrow screens get a narrower drawing, so the text does not shrink away.
+  const width = Math.min(480, window.innerWidth - 66);
+  const height = 170;
+  const left = 56;
+  const top = 8;
+  const bottom = 146;
   const values = series.map((d) => d[field]);
-  const max = Math.max(...values.filter((v) => v !== null), 0) || 1;
-  const x = (i) => gutter + (i / Math.max(series.length - 1, 1)) * (width - gutter);
-  const y = (v) => height - (v / max) * (height - 6);
+  const scale = ticks(Math.max(...values.filter((v) => v !== null), 0) || 1);
+  const last = series.length - 1;
+  const x = (i) => left + (i / Math.max(last, 1)) * (width - left - 12);
+  const y = (v) => bottom - (v / scale.at(-1)) * (bottom - top);
+  const index = (date) => series.findIndex((d) => d.date === date);
 
-  const svgEl = (tag, attrs) => {
-    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-    return node;
+  const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': `${title}, day by day` });
+
+  const band = (period, className) => {
+    const from = Math.max(x(index(period.from) - 0.5), left);
+    const to = Math.min(x(index(period.to) + 0.5), width - 12);
+    svg.append(svgEl('rect', { x: from, y: top, width: to - from, height: bottom - top, class: className }));
   };
-  const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height + 16}`, role: 'img', 'aria-label': title });
+  if (previousRange) band(previousRange, 'band before');
+  band(range, 'band');
 
-  const from = series.findIndex((d) => d.date === range.from);
-  const to = series.findIndex((d) => d.date === range.to);
-  // Half a day either side, so a single-day selection is still visible.
-  const left = Math.max(x(from - 0.5), gutter);
-  const right = Math.min(x(to + 0.5), width);
-  svg.append(svgEl('rect', { x: left, y: 0, width: right - left, height, class: 'band' }));
-
-  const text = (content, attrs) => {
-    const node = svgEl('text', attrs);
-    node.textContent = content;
-    return node;
-  };
-  for (const value of [0, max / 2, max]) {
+  for (const value of scale) {
     svg.append(
-      svgEl('line', { x1: gutter, x2: width, y1: y(value), y2: y(value), class: 'grid' }),
-      text(format[metric](value), { x: gutter - 5, y: y(value) + 3, class: 'axis end' }),
+      svgEl('line', { x1: left, x2: width - 12, y1: y(value), y2: y(value), class: 'grid' }),
+      svgEl('text', { x: left - 6, y: y(value) + 4, class: 'axis end' }, format[metric](value)),
     );
   }
-  svg.append(
-    text(day(series[0].date), { x: gutter, y: height + 13, class: 'axis' }),
-    text(day(series.at(-1).date), { x: width, y: height + 13, class: 'axis end' }),
-  );
+  // One mark per week, on Mondays, which also makes the weekend dips easy to recognise.
+  series.forEach((d, i) => {
+    if (new Date(d.date).getUTCDay() !== 1) return;
+    svg.append(
+      svgEl('line', { x1: x(i), x2: x(i), y1: top, y2: bottom + 4, class: 'grid' }),
+      svgEl('text', { x: x(i), y: bottom + 18, class: 'axis middle' }, day(d.date)),
+    );
+  });
 
   // "M" starts a new stroke after a gap, so missing days are not drawn over.
   const path = values
@@ -175,32 +197,62 @@ function chart(title, metric, field, { series, range }) {
     .join(' ');
   svg.append(svgEl('path', { d: path, class: 'line' }));
 
-  values.forEach((v, i) => {
-    if (v === null) return;
-    const dot = svgEl('circle', { cx: x(i), cy: y(v), r: 5, class: 'dot' });
-    const label = svgEl('title', {});
-    label.textContent = `${day(series[i].date)}: ${format[metric](v)}`;
-    dot.append(label);
-    svg.append(dot);
-  });
+  const cursor = svgEl('line', { y1: top, y2: bottom, class: 'cursor' });
+  const dot = svgEl('circle', { r: 4, class: 'dot' });
+  svg.append(cursor, dot);
 
+  const readout = el('span', undefined, 'readout');
+  // Shows one day's value: the last selected day until the reader points elsewhere.
+  const point = (i) => {
+    const value = values[i];
+    readout.textContent = `${day(series[i].date)}: ${show(metric, value)}`;
+    cursor.setAttribute('x1', x(i));
+    cursor.setAttribute('x2', x(i));
+    dot.setAttribute('cx', x(i));
+    dot.setAttribute('cy', value === null ? bottom : y(value));
+    dot.style.display = value === null ? 'none' : '';
+  };
+  const rest = () => point(index(range.to));
+  const follow = (event) => {
+    const box = svg.getBoundingClientRect();
+    const drawn = ((event.clientX - box.left) / box.width) * width;
+    point(Math.min(last, Math.max(0, Math.round(((drawn - left) / (width - left - 12)) * last))));
+  };
+  svg.addEventListener('pointermove', follow);
+  svg.addEventListener('pointerdown', follow);
+  svg.addEventListener('pointerleave', rest);
+  rest();
+
+  const caption = el('figcaption');
+  caption.append(el('span', title), readout);
   const figure = el('figure');
-  figure.append(el('figcaption', title), svg);
+  figure.append(caption, svg);
   return figure;
 }
 
 function renderCharts(data, service) {
   const charts = [chart('Error rate', 'errorRate', 'errorRate', data)];
   // A p95 across different services means nothing, so it needs one service.
-  if (service) charts.push(chart('p95 latency', 'p95', 'p95', data));
-  charts.push(chart('Daily cost', 'costPerDay', 'cost', data));
+  if (service) charts.push(chart('Response time (p95)', 'p95', 'p95', data));
+  charts.push(chart('Cost per day', 'costPerDay', 'cost', data));
   $('charts').replaceChildren(...charts);
-  $('trendTitle').textContent = `Daily trend: ${service || 'all services'}`;
+  $('trendTitle').textContent = `Day by day: ${service || 'all services'}`;
   $('all').hidden = !service;
+
+  const key = (className, text) => {
+    const item = el('span');
+    item.append(el('i', undefined, className), text);
+    return item;
+  };
+  $('legend').replaceChildren(
+    key('selected', `Selected: ${span(data.range)}`),
+    ...(data.previousRange ? [key('before', `Compared with: ${span(data.previousRange)}`)] : []),
+    el('span', 'Dates mark Mondays. Gaps are missing data. Point or tap for a day.'),
+  );
 }
 
 function renderIssues({ issues }) {
-  $('issuesTitle').textContent = `Data quality notes (${issues.length})`;
+  $('issuesTitle').textContent = `Problems found in the source data and how they were handled (${issues.length})`;
   $('issues').replaceChildren(
     ...issues.map((i) => el('li', `${day(i.date)}, ${i.service}: ${i.problem}. ${i.action}.`)),
   );

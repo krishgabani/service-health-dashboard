@@ -31,13 +31,12 @@
           <h2>Services</h2>
           <input type="search" id="search" placeholder="Search services" aria-label="Search services">
         </div>
-        <p class="muted">Click a service to focus on it. Coloured arrows are the changes that raised a flag.<br>
-          p95 latency: 95% of requests were faster than this.</p>
+        <p class="muted">Worst first. Click a service to see it alone. A red arrow is a change big enough to flag.</p>
         <p><button type="button" id="all" class="link" hidden>← Show all services</button></p>
         <div class="scroll">
           <table>
             <thead>
-              <tr><th>Service</th><th>Error rate</th><th>p95 latency</th><th>Cost per day</th><th>Status</th></tr>
+              <tr><th>Service</th><th>Error rate</th><th>Response time (p95)</th><th>Cost per day</th><th>Status</th></tr>
             </thead>
             <tbody id="rows"></tbody>
           </table>
@@ -45,9 +44,9 @@
         <p id="noMatch" class="muted" hidden>No service matches that search.</p>
       </section>
 
-      <section>
-        <h2 id="trendTitle">Daily trend</h2>
-        <p class="muted">The shaded band is the selected period. Breaks in a line are missing data. Point at the line to see a day's value.</p>
+      <section id="trend">
+        <h2 id="trendTitle">Day by day</h2>
+        <p id="legend" class="legend muted"></p>
         <div id="charts" class="charts"></div>
       </section>
 

@@ -7,8 +7,8 @@ const DAY_MS = 86_400_000;
 // The absolute step stops tiny numbers (0.1% -> 0.2% errors) from raising alarms.
 const RULES = [
   { metric: 'errorRate', label: 'Error rate', ratio: 1.5, step: 0.002 },
-  { metric: 'p95', label: 'p95 latency', ratio: 1.25, step: 50 },
-  { metric: 'costPerDay', label: 'Daily cost', ratio: 1.25, step: 10 },
+  { metric: 'p95', label: 'Response time (p95)', ratio: 1.25, step: 50 },
+  { metric: 'costPerDay', label: 'Cost per day', ratio: 1.25, step: 10 },
 ];
 
 const addDays = (date, n) =>

@@ -21,10 +21,13 @@ input, select, button { font: inherit; padding: 5px 8px; border: 1px solid var(-
 button { cursor: pointer; }
 button.link { border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; }
 #error { color: var(--bad); }
-.banner { padding: 14px 16px; border-radius: 8px; border: 1px solid var(--line); background: #fff; margin-bottom: 16px; }
+.banner { padding: 14px 18px; border-radius: 10px; border: 1px solid var(--line); background: #fff; margin-bottom: 12px; }
+.banner h2 { margin: 0; }
 .banner.bad { border-color: #fecdca; border-left: 5px solid var(--bad); background: #fef3f2; }
-.banner.ok { border-color: var(--ok); background: #ecfdf3; }
-.banner ul { margin: 6px 0 0; padding-left: 20px; }
+.banner.bad h2 { color: var(--bad); }
+.banner.ok { border-color: #abefc6; background: #ecfdf3; }
+.banner ul { margin: 4px 0 8px; padding-left: 20px; }
+.finding { margin-top: 6px; }
 .tiles, .charts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 article, figure { margin: 0; padding: 14px 16px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 1px 2px rgb(16 24 40 / 6%); }
 .value { font-size: 30px; font-weight: 700; margin: 2px 0; }
@@ -43,15 +46,22 @@ tr.flagged td:first-child { box-shadow: inset 4px 0 var(--bad); }
 .tag { padding: 2px 8px; border-radius: 99px; font-size: 13px; }
 .tag.bad { background: #fee4e2; color: var(--bad); }
 .tag.ok { background: #dcfae6; color: var(--ok); }
-figcaption { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-svg { width: 100%; height: auto; overflow: visible; }
-.band { fill: #e0e9ff; }
-.grid { stroke: var(--line); stroke-width: 0.5; }
-.axis { fill: var(--muted); font-size: 9px; }
-.axis.end { text-anchor: end; }
+figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.readout { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.band { fill: #dbe6ff; }
+.band.before { fill: #eceef2; }
+.grid { stroke: var(--line); stroke-width: 1; }
+.axis { fill: var(--muted); font-size: 11px; }
+.axis.end { text-anchor: end; }
+.axis.middle { text-anchor: middle; }
 .line { fill: none; stroke: var(--accent); stroke-width: 2; }
-.dot { fill: var(--accent); opacity: 0; }
-.dot:hover { opacity: 1; }
+.cursor { stroke: var(--muted); stroke-dasharray: 3 3; }
+.dot { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 8px; }
+.legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 2px; }
+.legend i.selected { background: #dbe6ff; border: 1px solid #a9bff5; }
+.legend i.before { background: #eceef2; border: 1px solid #cfd4dc; }
 details { margin-top: 28px; }
 summary { cursor: pointer; }
