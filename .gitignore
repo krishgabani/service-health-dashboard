@@ -1,0 +1,4 @@
+node_modules/
+req.txt
+.env
+.claude/
