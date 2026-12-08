@@ -50,7 +50,7 @@ The `Payments-API` row looks like a capitalisation typo, but its traffic (588k r
 `web-gateway` row. I did not reassign it, because that is a guess; it should be checked at the
 source. Lowercasing and adding it to payments would have inflated that day about sevenfold.
 
-The page lists these under "Data quality notes".
+The page lists these at the bottom, under "Problems found in the source data".
 
 ## API
 
