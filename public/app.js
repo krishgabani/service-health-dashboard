@@ -7,6 +7,10 @@ const format = {
 };
 const show = (metric, v) => (v === null ? 'no data' : format[metric](v));
 
+const day = (date) =>
+  new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const span = ({ from, to }) => (from === to ? day(from) : `${day(from)} – ${day(to)}`);
+
 // Text is always set with textContent, so values from the data are never parsed as HTML.
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -95,6 +99,7 @@ function renderTable({ table }) {
     ...table.map((s) => {
       const row = el('tr');
       row.dataset.service = s.service;
+      if (s.alerts.length) row.className = 'flagged';
       const name = el('button', s.service, 'link');
       name.onclick = () => selectService(s.service);
       const first = el('td');
@@ -128,9 +133,10 @@ function applySearch() {
 function chart(title, metric, field, { series, range }) {
   const width = 320;
   const height = 100;
+  const gutter = 48; // room for the value labels
   const values = series.map((d) => d[field]);
   const max = Math.max(...values.filter((v) => v !== null), 0) || 1;
-  const x = (i) => (i / Math.max(series.length - 1, 1)) * width;
+  const x = (i) => gutter + (i / Math.max(series.length - 1, 1)) * (width - gutter);
   const y = (v) => height - (v / max) * (height - 6);
 
   const svgEl = (tag, attrs) => {
@@ -138,14 +144,30 @@ function chart(title, metric, field, { series, range }) {
     for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
     return node;
   };
-  const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': title });
+  const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height + 16}`, role: 'img', 'aria-label': title });
 
   const from = series.findIndex((d) => d.date === range.from);
   const to = series.findIndex((d) => d.date === range.to);
   // Half a day either side, so a single-day selection is still visible.
-  const left = Math.max(x(from - 0.5), 0);
+  const left = Math.max(x(from - 0.5), gutter);
   const right = Math.min(x(to + 0.5), width);
   svg.append(svgEl('rect', { x: left, y: 0, width: right - left, height, class: 'band' }));
+
+  const text = (content, attrs) => {
+    const node = svgEl('text', attrs);
+    node.textContent = content;
+    return node;
+  };
+  for (const value of [0, max / 2, max]) {
+    svg.append(
+      svgEl('line', { x1: gutter, x2: width, y1: y(value), y2: y(value), class: 'grid' }),
+      text(format[metric](value), { x: gutter - 5, y: y(value) + 3, class: 'axis end' }),
+    );
+  }
+  svg.append(
+    text(day(series[0].date), { x: gutter, y: height + 13, class: 'axis' }),
+    text(day(series.at(-1).date), { x: width, y: height + 13, class: 'axis end' }),
+  );
 
   // "M" starts a new stroke after a gap, so missing days are not drawn over.
   const path = values
@@ -157,17 +179,13 @@ function chart(title, metric, field, { series, range }) {
     if (v === null) return;
     const dot = svgEl('circle', { cx: x(i), cy: y(v), r: 5, class: 'dot' });
     const label = svgEl('title', {});
-    label.textContent = `${series[i].date}: ${format[metric](v)}`;
+    label.textContent = `${day(series[i].date)}: ${format[metric](v)}`;
     dot.append(label);
     svg.append(dot);
   });
 
   const figure = el('figure');
-  figure.append(
-    el('figcaption', `${title} (peak ${format[metric](max)})`),
-    svg,
-    el('p', `${series[0].date} to ${series.at(-1).date}`, 'muted'),
-  );
+  figure.append(el('figcaption', title), svg);
   return figure;
 }
 
@@ -184,7 +202,7 @@ function renderCharts(data, service) {
 function renderIssues({ issues }) {
   $('issuesTitle').textContent = `Data quality notes (${issues.length})`;
   $('issues').replaceChildren(
-    ...issues.map((i) => el('li', `${i.date}, ${i.service}: ${i.problem}. ${i.action}.`)),
+    ...issues.map((i) => el('li', `${day(i.date)}, ${i.service}: ${i.problem}. ${i.action}.`)),
   );
 }
 
@@ -211,9 +229,9 @@ async function load() {
       $(id).value = data.range[id];
     }
     const compared = data.previousRange
-      ? `, compared with ${data.previousRange.from} to ${data.previousRange.to}`
+      ? `, compared with ${span(data.previousRange)}`
       : '';
-    $('period').textContent = `${data.range.from} to ${data.range.to}${compared}`;
+    $('period').textContent = `Showing ${span(data.range)} ${data.range.to.slice(0, 4)}${compared}`;
 
     renderAttention(data, service);
     renderTiles(data, service);
