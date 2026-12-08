@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service health</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Service health</h1>
+      <p id="period" class="muted"></p>
+    </header>
+
+    <form id="filters">
+      <label>Service <select id="service"><option value="">All services</option></select></label>
+      <label>From <input type="date" id="from"></label>
+      <label>To <input type="date" id="to"></label>
+      <button type="reset">Last 7 days</button>
+    </form>
+
+    <p id="error" role="alert" hidden></p>
+
+    <div id="content">
+      <section id="attention" aria-live="polite"></section>
+      <section id="tiles" class="tiles"></section>
+
+      <section>
+        <div class="heading">
+          <h2>Services</h2>
+          <input type="search" id="search" placeholder="Search services" aria-label="Search services">
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr><th>Service</th><th>Error rate</th><th>p95 latency</th><th>Cost per day</th><th>Status</th></tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2>Last 30 days</h2>
+        <p class="muted">The shaded band is the selected period. Breaks in a line are missing data.</p>
+        <div id="charts" class="charts"></div>
+      </section>
+
+      <details>
+        <summary id="issuesTitle"></summary>
+        <ul id="issues"></ul>
+      </details>
+    </div>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
